@@ -34,7 +34,7 @@
     .dim{font-size:11px;color:#666;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .st{min-height:15px;color:#2b6b33;font-size:11px}
     .lg{min-height:14px;font-size:11px;color:#a33;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .out{width:100%;box-sizing:border-box;height:70px;font:11px monospace}
+    .out{width:100%;box-sizing:border-box;height:90px;font:11px monospace}
     .hd{display:none}
   </style>
   <div class="p">
@@ -53,7 +53,7 @@
       <div class="r extra"></div>
       <div class="r"><button class="stop">Стоп</button><button class="pp">Пауза</button><button class="g">Дальше</button></div>
       <div class="st"></div>
-      <div class="r"><button class="sm tb">Токен</button></div>
+      <div class="r"><button class="sm tb">Токен</button><button class="sm dg">Диагностика</button><button class="sm li">Список</button></div>
       <div class="hd ti2">
         <input class="ti" type="password" placeholder="vk1.a....">
         <div class="r" style="margin-top:5px"><button class="ts">Сохранить</button><button class="tr">Сбросить</button></div>
@@ -92,6 +92,12 @@
     syncD();
     $('.all').checked = ls.vkdl_all === '1';
     $('.all').onchange = () => { ls.vkdl_all = $('.all').checked ? '1' : '0'; };
+    wi.oninput = () => {
+        if (wi.value.trim()) {
+            $('.all').checked = false;
+            ls.vkdl_all = '0';
+        }
+    };
 
     const GRP = '-190176563';
     [['брони', 296082288], ['продано', 314772007], ['зеверолов', 314992851], ['сойка', 314994142]].forEach(p => {
@@ -202,7 +208,8 @@
         }
     };
 
-    const SKIP = '#page_header, [class*="page_header"], [class*="top_profile"], [id*="page_header"]';
+    const SKIP = '#page_header, [id*="header"], [class*="Header"], [class*="top_profile"], nav, [role="navigation"], [class*="LeftMenu"], [class*="leftMenu"]';
+    const PH = 'a[href*="/photo-"]';
 
     function norm(s) {
         return String(s || '').trim().replace(/^@/, '').replace(/[?#].*$/, '').split('/').filter(Boolean).pop() || '';
@@ -213,61 +220,99 @@
         return a === b || a.replace(/^id/, '') === b.replace(/^id/, '');
     }
 
-    function authorLink(box) {
-        const ok = h => h && !/\/photo|\/album|\/wall|\/video|\/feed|\/board|^#|^javascript/i.test(h) &&
-            /\/(id\d+|[\w.]+)\/?(?:[?#]|$)/.test(h);
-        const pref = box.querySelector('a.author');
-        if (pref) return pref;
+    function profLink(box) {
+        const cand = [];
         for (const a of box.querySelectorAll('a[href]')) {
-            if (a.closest(SKIP)) continue;
-            if (ok(a.getAttribute('href'))) return a;
+            const h = a.getAttribute('href') || '';
+            if (!h || /^#|^javascript|^mailto/i.test(h)) continue;
+            if (/\/photo|\/album|\/wall|\/video|\/feed|\/board|\/market|\/photos/.test(h)) continue;
+            if (!/\/(id\d+|[\w.]+)\/?(?:[?#]|$)/.test(h)) continue;
+            cand.push({ a, t: (a.textContent || '').trim(), al: (a.getAttribute('aria-label') || '').trim() });
         }
-        return box.querySelector('a.reply_image') || null;
+        const good = cand.filter(x => !x.a.closest(SKIP));
+        const pool = good.length ? good : cand;
+        return pool.find(x => x.t) || pool.find(x => x.al) || pool[0] || null;
+    }
+
+    function authorLink(box) {
+        const pref = box.querySelector('[data-testid*="author"] a[href], a.author, a.reply_image');
+        if (pref) {
+            const h = pref.getAttribute('href') || '';
+            if (h && !/\/photo|\/album|\/wall/.test(h)) return pref;
+        }
+        const p = profLink(box);
+        return p ? p.a : null;
+    }
+
+    function nameOf(box, a) {
+        if (!a) return '';
+        const h = a.getAttribute('href') || '';
+        let t = (a.textContent || '').trim();
+        if (t) return t;
+        for (const x of box.querySelectorAll('a[href]')) {
+            if (x.getAttribute('href') !== h) continue;
+            const v = (x.textContent || '').trim();
+            if (v) return v;
+        }
+        const img = a.querySelector('img[alt]');
+        if (img && img.alt.trim()) return img.alt.trim();
+        return (a.getAttribute('aria-label') || '').trim() || norm(h);
+    }
+
+    function blockOf(p) {
+        const rw = p.closest('.reply_wrap');
+        if (rw) return rw;
+        let n = p, prev = null;
+        for (let i = 0; i < 10; i++) {
+            n = n.parentElement;
+            if (!n || n === document.body) break;
+            if (n.querySelectorAll(PH).length > 8) break;
+            prev = n;
+            if (profLink(n)) return n;
+        }
+        return prev;
+    }
+
+    function photosIn(box) {
+        const r = [];
+        for (const a of box.querySelectorAll(PH)) {
+            let n = a, d = 0;
+            while (n && n !== box && d < 6) { n = n.parentElement; d++; }
+            if (n === box && d <= 3) r.push(a);
+        }
+        return r;
+    }
+
+    function rows() {
+        const outR = [], seen = new Set();
+        document.querySelectorAll(PH).forEach(p => {
+            const b = blockOf(p);
+            if (!b || seen.has(b)) return;
+            seen.add(b);
+            outR.push(b);
+        });
+        return outR;
     }
 
     const MO = { янв: 0, фев: 1, мар: 2, апр: 3, май: 4, мая: 4, июн: 5, июл: 6, авг: 7, сен: 8, окт: 9, ноя: 10, дек: 11 };
-
-    var prefMap = new Map();
-
-    function slug(s) {
-        return String(s || '')
-            .replace(/[\\/:*?"<>|]+/g, ' ')
-            .replace(/[\u0000-\u001f]/g, ' ')
-            .trim()
-            .replace(/\s+/g, '_')
-            .replace(/_+/g, '_')
-            .replace(/^_+|_+$/g, '')
-            .replace(/\.+$/, '')
-            .toLowerCase()
-            .slice(0, 60);
-    }
-
-    function buildPrefs() {
-        prefMap = new Map();
-        document.querySelectorAll('.reply_wrap').forEach(b => {
-            const al = authorLink(b);
-            if (!al) return;
-            const s = slug((al.textContent || '').trim() || norm(al.getAttribute('href')));
-            if (!s) return;
-            b.querySelectorAll('a[href*="/photo-"]').forEach(x => {
-                const m = (x.getAttribute('href') || '').match(/\/photo(-?\d+)_(\d+)/);
-                if (m) prefMap.set(m[1] + '_' + m[2], s);
-            });
-        });
-    }
+    const DT = /(^\d+\s*(мин|ч|час|д|дн|нед|мес|год)|сегодня|вчера|^\d{1,2}\s+[а-яё]{3,}|^\d{1,2}[.\/]\d{1,2})/i;
 
     function dateOf(box) {
-        const d = box.querySelector('.reply_date, [class*="reply_date"], [datetime]');
-        if (!d) return 0;
-        const ab = d.getAttribute('datetime') || d.getAttribute('title');
-        if (ab) {
-            const p = Date.parse(ab);
+        const d = box.querySelector('[datetime], time[datetime]');
+        if (d) {
+            const p = Date.parse(d.getAttribute('datetime') || '');
             if (!isNaN(p)) return p;
         }
-        const s = (d.textContent || '').trim().toLowerCase();
+        let s = '';
+        for (const e of box.querySelectorAll('span, div, a, time')) {
+            if (e.children.length) continue;
+            const t = (e.textContent || '').trim();
+            if (!t || t.length > 40) continue;
+            if (DT.test(t)) { s = t.toLowerCase(); break; }
+        }
         if (!s) return 0;
         const now = Date.now();
-        let m = s.match(/(\d+)\s*(мин|час|дн|нед)/);
+        let m = s.match(/(\d+)\s*(мин|ч|час|д|дн|нед)/);
         if (m) {
             const k = m[2][0];
             const mult = k === 'м' ? 6e4 : k === 'ч' ? 36e5 : k === 'д' ? 864e5 : 6048e5;
@@ -291,6 +336,31 @@
         return 0;
     }
 
+    var prefMap = new Map();
+
+    function slug(s) {
+        return String(s || '')
+            .replace(/[\\/:*?"<>|]+/g, ' ')
+            .replace(/[\u0000-\u001f]/g, ' ')
+            .trim()
+            .replace(/\s+/g, '_')
+            .replace(/_+/g, '_')
+            .replace(/^_+|_+$/g, '')
+            .replace(/\.+$/, '')
+            .toLowerCase()
+            .slice(0, 60);
+    }
+
+    function scroller() {
+        let n = document.querySelector(PH);
+        while (n && n !== document.body) {
+            const s = getComputedStyle(n);
+            if (/(auto|scroll)/.test(s.overflowY) && n.scrollHeight > n.clientHeight + 80) return n;
+            n = n.parentElement;
+        }
+        return null;
+    }
+
     $('.pk').onclick = () => {
         L('щёлкните по комментарию');
         host.style.pointerEvents = 'none';
@@ -300,15 +370,46 @@
             document.removeEventListener('click', f, true);
             host.style.pointerEvents = '';
             const t = e.composedPath()[0];
-            const box = t && t.closest ? t.closest('.reply_wrap') : null;
+            const box = t && t.closest ? (t.closest('.reply_wrap') || blockOf(t)) : null;
             if (!box) { L('тут нет фото'); return; }
             const a = authorLink(box);
             if (!a) { L('автор не распознан'); return; }
             wi.value = norm(a.getAttribute('href'));
             $('.all').checked = false;
-            L('автор: ' + wi.value);
+            ls.vkdl_all = '0';
+            L('автор: ' + wi.value + ' (' + nameOf(box, a) + ')');
         };
         document.addEventListener('click', f, true);
+    };
+
+    $('.dg').onclick = () => {
+        const o = [];
+        o.push('body: ' + document.body.className);
+        o.push('фото-ссылок: ' + document.querySelectorAll(PH).length);
+        const rs = rows();
+        o.push('блоков: ' + rs.length);
+        const sc = scroller();
+        o.push('скроллер: ' + (sc ? sc.tagName.toLowerCase() + ' ' + sc.scrollHeight + '/' + sc.clientHeight : 'нет') + ' | body ' + document.body.scrollHeight);
+        rs.slice(0, 8).forEach((b, i) => {
+            const al = authorLink(b);
+            o.push('блок ' + (i + 1) + ': ' + b.tagName.toLowerCase() + '.' + String(b.className).slice(0, 40) +
+                ' | автор: ' + (al ? al.getAttribute('href') : 'нет') +
+                ' | имя: ' + (al ? nameOf(b, al) : 'нет') +
+                ' | превью: ' + photosIn(b).length +
+                ' | дата: ' + (dateOf(b) ? new Date(dateOf(b)).toLocaleString('ru') : 'нет'));
+        });
+        out.value = o.join('\n');
+        L('дамп в поле');
+    };
+
+    $('.li').onclick = async () => {
+        try {
+            const list = await collect();
+            out.value = list.map(id => id + ' | ' + (prefMap.get(id) || '—')).join('\n');
+            L('в списке: ' + list.length);
+        } catch (e) {
+            L('ошибка: ' + (e.message || e.error_msg || e));
+        }
     };
 
     function dateRange() {
@@ -328,56 +429,65 @@
         const { f: df, t: dt } = dateRange();
         st.textContent = 'разбираю…';
 
-        if (!lim) {
-            let hh = 0, guard = 0;
-            while (document.body.scrollHeight !== hh && !stop && guard < 300) {
-                guard++;
-                hh = document.body.scrollHeight;
-                scrollTo(0, hh);
-                await z(700);
-            }
-            scrollTo(0, 0);
-        }
-
-        try { buildPrefs(); } catch (e) { }
-
         const ids = new Set();
-        const take = a => {
-            const m = (a.getAttribute('href') || '').match(/\/photo(-?\d+)_(\d+)/);
-            if (m && nm(m[1]) === nm(owner)) ids.add(m[1] + '_' + m[2]);
+        const done = new WeakSet();
+        prefMap = new Map();
+        let noAuth = 0, byDate = 0, sample = '', full = false;
+
+        const step = () => {
+            for (const b of rows()) {
+                if (full) return;
+                if (done.has(b)) continue;
+                done.add(b);
+                if (df || dt) {
+                    const t = dateOf(b);
+                    if (t && ((df && t < df) || (dt && t > dt))) { byDate++; continue; }
+                }
+                const a = authorLink(b);
+                if (!all) {
+                    if (!a) { noAuth++; continue; }
+                    const seg = norm(a.getAttribute('href'));
+                    if (!sample) sample = seg;
+                    if (!same(seg, who)) continue;
+                }
+                const pfx = a ? slug(nameOf(b, a)) : '';
+                photosIn(b).forEach(x => {
+                    const m = (x.getAttribute('href') || '').match(/\/photo(-?\d+)_(\d+)/);
+                    if (!m || nm(m[1]) !== nm(owner)) return;
+                    ids.add(m[1] + '_' + m[2]);
+                    if (pfx) prefMap.set(m[1] + '_' + m[2], pfx);
+                });
+                if (lim && ids.size >= lim) { full = true; return; }
+            }
         };
 
-        if (all && !df && !dt) {
-            document.querySelectorAll('a[href*="/photo"]').forEach(take);
-            const list = [...ids].slice(0, lim || undefined);
-            if (!list.length) throw new Error('фото не найдено');
-            L('фото: ' + list.length);
-            return list;
-        }
-
-        const rows = [...document.querySelectorAll('.reply_wrap')];
-        let noAuth = 0, byDate = 0, sample = '';
-        for (const b of rows) {
-            if (lim && ids.size >= lim) break;
-            if (df || dt) {
-                const t = dateOf(b);
-                if (t && ((df && t < df) || (dt && t > dt))) { byDate++; continue; }
+        if (!lim) {
+            const sc = scroller();
+            let hh = -1, guard = 0;
+            step();
+            while (!stop && !full && guard < 400) {
+                guard++;
+                const cur = sc ? sc.scrollHeight : document.body.scrollHeight;
+                if (cur === hh) break;
+                hh = cur;
+                if (sc) sc.scrollTop = sc.scrollHeight;
+                else scrollTo(0, cur);
+                await z(700);
+                step();
             }
-            if (!all) {
-                const a = authorLink(b);
-                if (!a) { noAuth++; continue; }
-                const seg = norm(a.getAttribute('href'));
-                if (!sample) sample = seg;
-                if (!same(seg, who)) continue;
-            }
-            b.querySelectorAll('a[href*="/photo-"]').forEach(take);
+            await z(600);
+            step();
+            if (sc) sc.scrollTop = 0;
+            else scrollTo(0, 0);
+        } else {
+            step();
         }
 
         const list = [...ids].slice(0, lim || undefined);
         if (!list.length) {
             throw new Error(
                 (all ? 'фото не найдено' : 'по «' + who + '» пусто') +
-                ' (блоков ' + rows.length + ', без автора ' + noAuth + ', по дате ' + byDate + ', пример ' + (sample || '—') + ')'
+                ' (блоков ' + rows().length + ', без автора ' + noAuth + ', по дате ' + byDate + ', пример ' + (sample || '—') + ')'
             );
         }
         L((all ? 'фото: ' : 'своих: ') + list.length +
@@ -385,6 +495,7 @@
             (noAuth ? ', без автора ' + noAuth : ''));
         return list;
     }
+
     async function run(fn) {
         if (bsy) return;
         if (!owner) { L('откройте страницу комментариев к альбому'); return; }
