@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "VK фото по автору",
+  "version": "1.0",
+  "description": "Скачивание и перемещение фото из комментариев альбома",
+  "permissions": ["scripting", "activeTab"],
+  "host_permissions": ["https://vk.com/*", "https://vk.ru/*", "https://m.vk.com/*", "https://api.vk.com/*", "https://*.userapi.com/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "VK панель" }
+}
